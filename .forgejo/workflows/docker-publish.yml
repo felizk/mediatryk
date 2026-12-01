@@ -2,13 +2,17 @@ name: Build and Publish Docker Image
 
 on:
   push:
-    branches: [ main ]
+    # agent/** branches only build (as a CI check); they never publish.
+    branches: [ main, 'agent/**' ]
     tags: [ 'v*.*.*' ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # agent/** branches (rc-work) only build; everything else publishes as before.
+      PUBLISH: ${{ !startsWith(github.ref, 'refs/heads/agent/') }}
 
     steps:
       - name: Checkout repository
@@ -28,6 +32,7 @@ jobs:
         uses: https://github.com/docker/setup-buildx-action@v3
 
       - name: Log into registry
+        if: env.PUBLISH == 'true'
         uses: https://github.com/docker/login-action@v3
         with:
           registry: ${{ steps.registry.outputs.host }}
@@ -51,7 +56,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
-          push: true
+          push: ${{ env.PUBLISH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=registry,ref=${{ steps.registry.outputs.image }}:latest
